@@ -48,6 +48,11 @@ jobs:
         env:
           HTTP_PROXY: ${{ secrets.HTTP_PROXY }}
           HTTPS_PROXY: ${{ secrets.HTTP_PROXY }}
+          # Without an HTTP_PROXY secret, still attempt a direct connection from the
+          # runner instead of aborting: bin/update_scholar_citations.py exits early in
+          # CI unless a proxy is configured or SKIP_PROXY is true. If Google Scholar
+          # blocks the runner, add an HTTP_PROXY repository secret to route through a proxy.
+          SKIP_PROXY: "true"
         run: |
           set +e
           echo "🚀 Running citation update script (single attempt)..."
