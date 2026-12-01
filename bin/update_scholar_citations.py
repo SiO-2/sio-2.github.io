@@ -17,7 +17,7 @@ from scholarly import scholarly, ProxyGenerator
 SCHOLAR_USER_ID = "BE5IQkwAAAAJ"  # Your Google Scholar ID
 OUTPUT_FILE = "_data/citations.yml"
 MAX_RETRIES = 2
-FETCH_TIMEOUT = 35
+FETCH_TIMEOUT = 120  # proxied requests (e.g. ScraperAPI) can take up to ~60s each
 
 # Create data directory if it doesn't exist
 os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
@@ -27,8 +27,15 @@ def fetch_author_data(queue, http_proxy, https_proxy, skip_proxy):
     try:
         # Setup proxy
         if http_proxy or https_proxy:
-            print(f"Using system proxy: {http_proxy or https_proxy}", flush=True)
-            # scholarly will automatically use HTTP_PROXY/HTTPS_PROXY environment variables
+            proxy_url = https_proxy or http_proxy
+            print(f"Using proxy: {proxy_url}", flush=True)
+            # Hand the proxy to scholarly explicitly (instead of relying on the
+            # HTTP_PROXY env vars) so that its session is created with verify=False:
+            # scraping proxies such as ScraperAPI's proxy port terminate TLS themselves
+            # and would otherwise fail certificate verification.
+            pg = ProxyGenerator()
+            if not pg.SingleProxy(http=http_proxy or proxy_url, https=proxy_url):
+                print("Warning: proxy check failed, continuing without proxy.", flush=True)
         elif skip_proxy:
             print("SKIP_PROXY is set, attempting direct connection...", flush=True)
         else:
@@ -41,7 +48,7 @@ def fetch_author_data(queue, http_proxy, https_proxy, skip_proxy):
                 print(f"FreeProxies failed: {proxy_error}", flush=True)
                 print("Attempting direct connection...", flush=True)
 
-        scholarly.set_timeout(30)
+        scholarly.set_timeout(60)
         author = scholarly.search_author_id(SCHOLAR_USER_ID)
         queue.put((True, scholarly.fill(author)))
     except Exception as e:
